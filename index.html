@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Моё радио</title>
+<meta name="claude:search" content="Личное веб-радио в духе игровых автомагнитол. Вы добавляете свои MP3 на станции и переключаете их колесом, а каждая станция идёт как непрерывный эфир.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;--bg:#06040a;--ink:#fff;--dim:#8d8698;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+html{height:100%;background:var(--bg)}
+body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:16px -apple-system,system-ui,sans-serif;text-align:center}
+main{max-width:430px;margin:auto;padding:12px 16px}
+button,label{touch-action:manipulation;cursor:pointer;color:var(--ink);font:inherit;border:0}
+.round{background:#17121f;border-radius:50%;width:46px;height:46px;font-size:24px}
+#more{display:block;margin-left:auto}
+#menu{background:#17121f;border-radius:18px;padding:10px;margin-top:8px}
+.act{display:inline-block;background:#292133;border-radius:12px;padding:10px 14px;margin:4px}
+#hero{display:flex;align-items:center;justify-content:space-between;margin:28px 0 22px}
+.cover{display:flex;align-items:center;justify-content:center;border-radius:22%;background:#0c0710;border:2px solid transparent;background:linear-gradient(#0c0710,#0c0710) padding-box,linear-gradient(110deg,#ff5ec4,#3d8bff) border-box;font-weight:900;font-style:italic;text-transform:uppercase;line-height:1;overflow:hidden;overflow-wrap:anywhere;padding:6px}
+.cover span{background:linear-gradient(110deg,#ff79c9,#7b63ff);-webkit-background-clip:text;background-clip:text;color:transparent;transform:rotate(-8deg);padding:0 6px}
+#big{width:62%;aspect-ratio:1;font-size:36px;box-shadow:-18px 0 60px -8px #d61f9a99,18px 0 60px -8px #1f6bff99}
+#name{font-size:25px;font-weight:700}
+.sub{color:var(--dim)}
+#strip{display:flex;gap:12px;overflow-x:auto;padding:22px calc(50% - 46px);scrollbar-width:none}
+.st{flex:0 0 92px;height:92px;font-size:14px;opacity:.4}
+.st.on{opacity:1;box-shadow:0 0 22px #a84bff99}
+#player{display:flex;align-items:center;gap:14px;text-align:left;background:#130d1a;border-radius:26px;padding:14px;margin-top:22px}
+#art{width:56px;height:56px;border-radius:14px;background:linear-gradient(#2b1560,#ff4fa3);flex:none}
+#song{font-weight:600;overflow-wrap:anywhere}
+#info{flex:1;min-width:0}
+#power{width:58px;height:58px;font-size:22px;flex:none}
+#note{color:var(--dim);font-size:13px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+</style></head><body><main>
+<button class="round" id="more" aria-label="Меню">⋯</button>
+<div id="menu" hidden><label class="act">Добавить музыку<input type="file" id="file" accept="audio/*" multiple></label><button class="act" id="ren">Переименовать</button><button class="act" id="clr">Очистить станцию</button></div>
+<div id="hero"><button class="round" id="prev" aria-label="Назад">‹</button><div class="cover" id="big"><span></span></div><button class="round" id="next" aria-label="Вперёд">›</button></div>
+<div id="name"></div><div class="sub">Сейчас в эфире</div>
+<div id="strip"></div>
+<div id="player"><div id="art"></div><div id="info"><div id="song"></div><div class="sub" id="who"></div></div><button class="round" id="power" aria-label="Играть или стоп">▶</button></div>
+<p id="note">Нажми ⋯, чтобы добавить свои MP3 на станцию.</p>
+<audio id="au" playsinline></audio>
+</main><script>
+const $=i=>document.getElementById(i);
+const au=$('au');
+let names=['Неон FM','Блок 95','Рок 66','Космос','Жара FM','Ночной джаз','Трасса','Чилл'];
+try{names=JSON.parse(localStorage.getItem('names2'))||names}catch(e){}
+let lists=names.map(()=>[]),cur=0,on=false,idx=0,url,db,ctx;
+
+const open=new Promise(res=>{try{const r=indexedDB.open('radio',1);
+r.onupgradeneeded=()=>r.result.createObjectStore('t',{autoIncrement:true});
+r.onsuccess=()=>{db=r.result;const q=db.transaction('t').objectStore('t').getAll();
+q.onsuccess=()=>{q.result.forEach(t=>lists[t.s].push(t));lists=lists.map(order);res()};q.onerror=res};
+r.onerror=res}catch(e){res()}});
+
+// постоянный перемешанный порядок, джинглы между песнями
+function order(l){
+ const h=t=>[...t.n].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);
+ const j=l.filter(t=>/^jingle/i.test(t.n)),s=l.filter(t=>!/^jingle/i.test(t.n)).sort((a,b)=>h(a)-h(b));
+ if(!j.length)return s; if(!s.length)return j;
+ return s.flatMap((t,i)=>[t,j[i%j.length]]);
+}
+// где сейчас «эфир» станции
+function live(l){
+ let p=(Date.now()/1000+cur*997)%l.reduce((a,t)=>a+t.d,0),i=0;
+ while(p>=l[i].d){p-=l[i].d;i++}
+ return[i,p];
+}
+function load(i,at){
+ const t=lists[cur][idx=i];
+ if(url)URL.revokeObjectURL(url);
+ url=URL.createObjectURL(t.b);au.src=url;
+ au.onloadedmetadata=()=>{if(at)au.currentTime=Math.min(at,au.duration-1)};
+ au.play().catch(()=>$('note').textContent='Нажмите «Включить» ещё раз.');
+ show(t.n);
+}
+function show(song){
+ $('name').textContent=names[cur];
+ $('big').firstChild.textContent=names[cur];
+ const [artist,...t]=(song||'').split(' - ');
+ $('song').textContent=t.length?t.join(' - '):song||(lists[cur].length?lists[cur].length+' треков':'Пока пусто');
+ $('who').textContent=t.length?artist:names[cur];
+ document.querySelectorAll('.st').forEach((b,i)=>{b.classList.toggle('on',i==cur);b.firstChild.textContent=names[i];
+  if(i==cur)$('strip').scrollTo({left:b.offsetLeft-$('strip').offsetLeft-$('strip').clientWidth/2+46,behavior:'smooth'})});
+ $('power').textContent=on?'■':'▶';
+ if(song&&'mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:song,artist:names[cur]});
+}
+function noise(){
+ try{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();ctx.resume();
+ const b=ctx.createBuffer(1,ctx.sampleRate*.25,ctx.sampleRate),d=b.getChannelData(0);
+ for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*.15*(1-i/d.length);
+ const s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);s.start()}catch(e){}
+}
+function tune(){
+ const l=lists[cur];
+ if(on&&l.length)load(...live(l));else{au.pause();show()}
+}
+function go(i){cur=(i+names.length)%names.length;if(on&&!document.hidden)noise();tune()}
+au.onended=()=>load((idx+1)%lists[cur].length,0);
+$('power').onclick=()=>{on=!on;tune()};
+if('mediaSession'in navigator){
+ const m=navigator.mediaSession,set=(a,f)=>{try{m.setActionHandler(a,f)}catch(e){}};
+ set('nexttrack',()=>go(cur+1));set('previoustrack',()=>go(cur-1));
+ set('play',()=>{on=true;tune()});set('pause',()=>{on=false;au.pause();show()});
+}
+names.forEach((n,i)=>{const b=document.createElement('button');b.className='cover st';b.append(document.createElement('span'));b.onclick=()=>go(i);$('strip').append(b)});
+$('prev').onclick=()=>go(cur-1);$('next').onclick=()=>go(cur+1);
+$('more').onclick=()=>$('menu').hidden=!$('menu').hidden;
+const dur=f=>new Promise(res=>{const a=new Audio(),u=URL.createObjectURL(f);
+ const done=d=>{URL.revokeObjectURL(u);res(isFinite(d)&&d>0?d:200)};
+ a.preload='metadata';a.onloadedmetadata=()=>done(a.duration);a.onerror=()=>done(0);setTimeout(done,4000,0);a.src=u});
+$('file').onchange=async e=>{
+ const s=cur,files=[...e.target.files];await open;
+ let saved=!!db;
+ for(const [k,f] of files.entries()){
+  $('note').textContent=`Добавляю ${k+1} из ${files.length}`;
+  const t={s,n:f.name.replace(/\.[^.]+$/,''),b:f,d:await dur(f)};
+  lists[s].push(t);
+  try{const x=db.transaction('t','readwrite');x.objectStore('t').add(t);x.onerror=x.onabort=()=>$('note').textContent='Не всё сохранилось: мало места.'}catch(err){saved=false}
+ }
+ lists[s]=order(lists[s]);e.target.value='';
+ $('note').textContent=saved?'Готово.':'Добавлено, но только до закрытия страницы.';
+ if(cur==s)tune();
+};
+// переименование и очистка без системных диалогов
+$('ren').onclick=()=>{
+ const i=document.createElement('input');i.value=names[cur];i.maxLength=12;i.className='act';$('ren').after(i);i.focus();
+ const s=cur;i.onchange=i.onblur=()=>{names[s]=i.value.trim()||names[s];try{localStorage.setItem('names2',JSON.stringify(names))}catch(e){}i.onblur=null;i.remove();show(on&&lists[cur][idx]?.n||undefined)}
+};
+let sure;
+$('clr').onclick=()=>{
+ if(sure!==cur){sure=cur;$('note').textContent='Нажмите ещё раз, чтобы удалить музыку станции.';return}
+ sure=null;lists[cur]=[];
+ try{const q=db.transaction('t','readwrite').objectStore('t').openCursor();const s=cur;q.onsuccess=()=>{const c=q.result;if(c){if(c.value.s==s)c.delete();c.continue()}}}catch(e){}
+ $('note').textContent='Станция очищена.';tune();
+};
+show();open.then(()=>show());
+</script></body></html>
