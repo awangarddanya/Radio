@@ -34,7 +34,7 @@ button,label{touch-action:manipulation;cursor:pointer;color:var(--ink);font:inhe
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 </style></head><body><main>
 <button class="round" id="more" aria-label="Меню">⋯</button>
-<div id="menu" hidden><label class="act">Добавить музыку<input type="file" id="file" accept="audio/*" multiple></label><button class="act" id="ren">Переименовать</button><button class="act" id="clr">Очистить станцию</button></div>
+<div id="menu" hidden><label class="act">Добавить музыку<input type="file" id="file" multiple></label><button class="act" id="ren">Переименовать</button><button class="act" id="clr">Очистить станцию</button></div>
 <div id="hero"><button class="round" id="prev" aria-label="Назад">‹</button><div class="cover" id="big"><span></span></div><button class="round" id="next" aria-label="Вперёд">›</button></div>
 <div id="name"></div><div class="sub">Сейчас в эфире</div>
 <div id="strip"></div>
@@ -115,7 +115,7 @@ $('file').onchange=async e=>{
  let saved=!!db;
  for(const [k,f] of files.entries()){
   $('note').textContent=`Добавляю ${k+1} из ${files.length}`;
-  const t={s,n:f.name.replace(/\.[^.]+$/,''),b:f,d:await dur(f)};
+  const t={s,n:f.name.replace(/\.[^.]+$/,'').replace(/\s*\([^()]*(\.net|\.ru|Music)[^()]*\)/gi,''),b:f,d:await dur(f)};
   lists[s].push(t);
   try{const x=db.transaction('t','readwrite');x.objectStore('t').add(t);x.onerror=x.onabort=()=>$('note').textContent='Не всё сохранилось: мало места.'}catch(err){saved=false}
  }
