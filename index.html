@@ -73,7 +73,7 @@ function load(i,at){
  url=URL.createObjectURL(t.b);au.src=url;
  au.onloadedmetadata=()=>{if(at)au.currentTime=Math.min(at,au.duration-1)};
  au.play().catch(()=>$('note').textContent='Нажмите «Включить» ещё раз.');
- show(t.n);
+ show(t.n);beat(t);
 }
 function show(song){
  $('name').textContent=names[cur];
@@ -135,5 +135,31 @@ $('clr').onclick=()=>{
  try{const q=db.transaction('t','readwrite').objectStore('t').openCursor();const s=cur;q.onsuccess=()=>{const c=q.result;if(c){if(c.value.s==s)c.delete();c.continue()}}}catch(e){}
  $('note').textContent='Станция очищена.';tune();
 };
+// неон в бит: громкость басов считаем отдельно, сам звук не трогаем
+let env=null,token=0,glow=0;
+async function beat(t){
+ const my=++token;env=null;
+ try{
+  const C=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  const data=await t.b.arrayBuffer();if(my!==token)return;
+  const buf=await new Promise((ok,no)=>new C(1,1,22050).decodeAudioData(data,ok,no));
+  if(my!==token)return;
+  const d=buf.getChannelData(0),step=Math.floor(buf.sampleRate*.05),k=1-Math.exp(-2*Math.PI*150/buf.sampleRate),out=[];
+  let low=0,max=1e-6;
+  for(let i=0;i<d.length;i+=step){let sum=0;const end=Math.min(i+step,d.length);
+   for(let j=i;j<end;j++){low+=k*(d[j]-low);sum+=low*low}
+   const v=Math.sqrt(sum/(end-i));out.push(v);if(v>max)max=v}
+  env=out.map(v=>(v/max)**3);
+ }catch(e){}
+}
+function pulse(){
+ const v=on&&!au.paused&&env?env[Math.floor(au.currentTime/.05)]||0:0;
+ glow=Math.max(v,glow*.88);
+ const b=$('big');
+ b.style.boxShadow=`-18px 0 ${55+45*glow}px ${-8+12*glow}px rgba(214,31,154,${.55+.4*glow}),18px 0 ${55+45*glow}px ${-8+12*glow}px rgba(31,107,255,${.55+.4*glow})`;
+ b.style.transform=`scale(${1+.025*glow})`;
+ requestAnimationFrame(pulse);
+}
+pulse();
 show();open.then(()=>show());
 </script></body></html>
